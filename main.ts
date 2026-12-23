@@ -9,7 +9,11 @@
 // the four screenshots and an outline of the source.
 //
 // DRIFTLINE GP in one line: hold every drift to charge the boost that steals
-// first place — 8 tracks, 12 rivals, 10 items, 3 modes, 2 cups.
+// first place — 8 tracks, 12 rivals, 10 items, 3 modes, 2 cups, living
+// weather over every circuit, a broadcast booth calling the race, and
+// pit-wall telemetry grading every drive. The cover screenshot catches all
+// of it in one frame: finish line, item boxes, rivals, weather badge,
+// sector telemetry and the booth ticker under a full HUD.
 //
 // Local run (Node 22, standard library only):
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts

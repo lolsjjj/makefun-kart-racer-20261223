@@ -35,6 +35,21 @@ with a name and a boost pad at its mouth — faster only if you drift it cleanly
   stats, all saved in localStorage.
 - **Sound**: fully synthesized WebAudio — engine, drift squeal, boost whoosh,
   item chimes, countdown, fanfare and a synthwave loop. No audio files.
+- **Living skies**: every circuit rolls a weather mood — sea-spray rain,
+  ember fall, snow squall, sand haze, market steam, leaf drift, runway
+  crosswind, crystal motes. Weather seasons grip (offroad suffers first),
+  gusts push the whole field sideways, particles and a visibility vignette
+  fill the screen, and the sky may clear or dig in once mid-race. The HUD
+  badge and countdown forecast always name what you are driving through.
+- **Broadcast booth**: a live commentary ticker calls overtakes, item hits,
+  shield pops, pink-spark drifts, slipstream bursts, shortcut dives, the
+  final lap, eliminations and weather shifts — named rivals, priority
+  queue, no line repeated back-to-back.
+- **Pit-wall telemetry**: three sector splits with purple bests, a live
+  delta against your best lap's pace, gaps ahead/behind in seconds, a speed
+  trace, and a post-race report card that grades the drive S–D, sums your
+  purple-sector lap, accounts every drift and offroad trip, and names the
+  one thing to fix next race.
 
 ## Controls
 
@@ -64,6 +79,8 @@ One file, one job: `tracks.js` (circuits + spline geometry), `racers.js`
 movement, drift, slipstream), `ai.js` (rival drivers), `race.js` (laps,
 checkpoints, modes, championship), `render.js` (track and karts),
 `screens.js` (HUD, menus, podium), `audio.js`, `input.js`, `save.js`,
-`shots.js`, `main.js`.
+`shots.js`, `main.js`, plus the living systems: `weather.js` (skies that
+change grip, wind and visibility), `commentary.js` (the broadcast booth),
+`telemetry.js` (sectors, delta, gaps, report card).
 
 Author: lolsjjj. MIT licensed.
