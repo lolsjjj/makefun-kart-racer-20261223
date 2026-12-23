@@ -26,7 +26,9 @@ export function makeKartState(def, stats) {
     lapStartTime: 0, lapTimes: [], bestLap: Infinity,
     finished: false, finishTime: 0, eliminated: false,
     itemsUsed: 0, timesSpun: 0, driftsHeld: 0, topSpeedSeen: 0,
-    aiSeed: Math.random() * 1000,
+    // Seeded by the race rng when provided, so a seeded race (verifier,
+    // screenshot staging) replays identically every time.
+    aiSeed: def.aiSeed ?? Math.random() * 1000,
   };
 }
 

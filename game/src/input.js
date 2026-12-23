@@ -67,6 +67,8 @@ export class Input {
 export const CONTROLS_TEXT = [
   '↑ / W — accelerate      ↓ / S — brake & reverse',
   '← → / A D — steer       Shift / Space — hold to drift, release to boost',
-  'E / Enter / click — use item      P — pause      M — mute',
-  'Tuck in behind a rival to charge a slipstream burst.',
+  'E — use item (in the pit box: hit the wheel nuts in the green)',
+  '1/2/3 — tyre compound      F — photo mode      P — pause      M — mute',
+  'Drifting cooks tyres: pit by the start line, or nurse them home.',
+  'Beat your marked rival while the rivalry boils for a statement boost.',
 ];

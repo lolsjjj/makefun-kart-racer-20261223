@@ -13,6 +13,9 @@ import { CONTROLS_TEXT } from './input.js';
 import { weatherLabel, weatherForecast } from './weather.js';
 import { drawCommentary } from './commentary.js';
 import { drawTelemetryPanel, drawReportCard } from './telemetry.js';
+import { drawStoryRibbon, drawStoryCard, preRaceLines, drawSeasonJournal } from './story.js';
+import { COMPOUNDS, drawPitPanel, drawPitStopOverlay, compoundPickerText, pitReportLines } from './pitcrew.js';
+import { drawHighlightList } from './photomode.js';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
@@ -124,7 +127,14 @@ export function drawHud(ctx, app) {
   // bests, live delta against your best lap, gaps and a speed trace.
   drawTelemetryPanel(ctx, race.telemetry, race, 22, 412, 252);
 
+  // Rivalry ribbon under the weather badge: who the story is about,
+  // the pass score against them, and how hot the feud is running.
+  drawStoryRibbon(ctx, race.story, race, VIEW_W / 2 - 230, 128, 460);
+
   drawMinimap(ctx, app);
+
+  // Tyre wear and pit strategy, under the minimap.
+  drawPitPanel(ctx, race.pitcrew, race, VIEW_W - 300, 416, 278);
 
   // Speedometer + drift charge, bottom right.
   panel(ctx, VIEW_W - 300, VIEW_H - 150, 278, 128);
@@ -152,20 +162,21 @@ export function drawHud(ctx, app) {
   text(ctx, `Best race  ${formatTime(player.bestLap)}`, 40, VIEW_H - 72, 20, '#ffffff', 'left');
   text(ctx, `Last lap   ${formatTime(player.lapTimes.at(-1) ?? Infinity)}`, 40, VIEW_H - 44, 20, 'rgba(255,255,255,0.85)', 'left');
 
-  // Event messages, centre.
+  // Event messages, centre, below the rivalry ribbon.
+  const messageBase = race.mode === 'elimination' ? 238 : 196;
   const fresh = race.messages.filter((m) => race.time - m.time < 2.6).slice(-2);
   fresh.forEach((m, i) => {
     const alpha = Math.min(1, (2.6 - (race.time - m.time)) / 0.5);
     ctx.globalAlpha = alpha;
-    text(ctx, m.text, VIEW_W / 2, 150 + i * 44, 34, '#ffffff');
+    text(ctx, m.text, VIEW_W / 2, messageBase + i * 44, 32, '#ffffff');
     ctx.globalAlpha = 1;
   });
 
   if (race.mode === 'elimination' && race.phase === 'racing') {
     const alive = race.karts.filter((k) => !k.eliminated).length;
-    panel(ctx, VIEW_W / 2 - 190, 86, 380, 48, 'rgba(90,16,24,0.82)');
+    panel(ctx, VIEW_W / 2 - 190, 174, 380, 48, 'rgba(90,16,24,0.82)');
     text(ctx, `⏱ ${race.eliminationTimer.toFixed(1)}s — last place is out! (${alive} left)`,
-      VIEW_W / 2, 111, 22, '#ffd9d9');
+      VIEW_W / 2, 199, 22, '#ffd9d9');
   }
 
   if (race.phase === 'countdown') {
@@ -179,8 +190,17 @@ export function drawHud(ctx, app) {
     weatherForecast(race.weather).forEach((line, i) => {
       text(ctx, line, VIEW_W / 2, 332 + i * 27, 20, '#bfe8ff', 'center', 'normal');
     });
-    text(ctx, n > 0 ? String(n) : 'GO!', VIEW_W / 2 - 340, 430, 130, n > 0 ? '#ffffff' : '#7ee787');
-    text(ctx, '↑ accelerate · Shift drift · E item', VIEW_W / 2, 540, 25, 'rgba(255,255,255,0.9)');
+    // The paddock talks before the lights: cup chapter, the marked
+    // rival's greeting, and what the standings demand today.
+    panel(ctx, VIEW_W / 2 - 310, 404, 620, 108, 'rgba(14,16,30,0.78)');
+    const storyLines = preRaceLines(race.story, race, app.championship);
+    storyLines.forEach((line, i) => {
+      const lineY = 458 - (storyLines.length - 1) * 14 + i * 28;
+      text(ctx, line, VIEW_W / 2, lineY, 18.5, i === 0 ? '#ffd23e' : '#ffffff', 'center', i === 0 ? 'bold' : 'normal');
+    });
+    text(ctx, n > 0 ? String(n) : 'GO!', VIEW_W / 2, 652, 110, n > 0 ? '#ffffff' : '#7ee787');
+    text(ctx, compoundPickerText(race.pitcrew), VIEW_W / 2, 542, 22, '#ffd23e');
+    text(ctx, '↑ accelerate · Shift drift · E item · F photo mode', VIEW_W / 2, 578, 25, 'rgba(255,255,255,0.9)');
   }
   if (race.time < 1.1 && race.phase === 'racing') {
     text(ctx, 'GO!', VIEW_W / 2, 430, 130, '#7ee787');
@@ -189,6 +209,9 @@ export function drawHud(ctx, app) {
   // Broadcast ticker, bottom centre: the booth calls overtakes, hits,
   // final laps and weather shifts as they happen.
   drawCommentary(ctx, race.commentary, race.time, VIEW_W, VIEW_H);
+
+  // Parked in the pit box, the wheel-nut timing game takes the centre.
+  drawPitStopOverlay(ctx, race.pitcrew, race, VIEW_W, VIEW_H);
 }
 
 function drawMinimap(ctx, app) {
@@ -274,7 +297,14 @@ export function drawTitle(ctx, app) {
   const s = app.save.stats;
   text(ctx, `Races ${s.races} · Wins ${s.wins} · Podiums ${s.podiums} · Trophies ${app.save.trophies.length}/2 · Achievements ${app.save.achievements.length}/${ACHIEVEMENTS.length}`,
     VIEW_W / 2, 622, 22, 'rgba(255,255,255,0.85)');
-  text(ctx, '↑ drive · ←→ steer · Shift drift · E item · mouse works too', VIEW_W / 2, 662, 21, 'rgba(255,255,255,0.65)', 'center', 'normal');
+  // The season so far: marked nemesis, collected milestones, and the
+  // two systems waiting inside every race.
+  const storySave = app.save.story ?? {};
+  const nemesis = storySave.nemesisId
+    ? `📖 Nemesis: ${storySave.nemesisId[0].toUpperCase()}${storySave.nemesisId.slice(1)} · ${storySave.milestones?.length ?? 0} story milestones`
+    : '📖 No nemesis yet — race close, make it personal';
+  text(ctx, `${nemesis} · 🔧 pit strategy · 📸 photo mode (F)`, VIEW_W / 2, 656, 21, '#ffd23e');
+  text(ctx, '↑ drive · ←→ steer · Shift drift · E item · mouse works too', VIEW_W / 2, 692, 21, 'rgba(255,255,255,0.65)', 'center', 'normal');
 }
 
 export function drawTrackSelect(ctx, app) {
@@ -413,6 +443,15 @@ export function drawGarage(ctx, app) {
       text(ctx, opt.blurb, x + 94, y + 104, 15, 'rgba(255,255,255,0.7)', 'center', 'normal');
     });
   }
+  // Starting tyre compound: soft bites and fades, hard lasts, medium
+  // splits it. Changeable again on the countdown screen and in the pits.
+  text(ctx, '🔧 Starting tyres', 430, VIEW_H - 132, 21, '#ffffff', 'left');
+  COMPOUNDS.forEach((compound, i) => {
+    button(app, ctx, 430 + i * 150, VIEW_H - 112, 140, 50,
+      `${compound.key} ${compound.name}`,
+      () => { app.save.compound = compound.id; app.persist(); },
+      { selected: (app.save.compound ?? 'medium') === compound.id, size: 20 });
+  });
   button(app, ctx, 70, VIEW_H - 108, 180, 54, '← Back', () => { app.screen = 'title'; });
   button(app, ctx, VIEW_W - 330, VIEW_H - 108, 260, 54, '🏎  Race!', () => { app.screen = 'tracks'; }, { primary: true });
 }
@@ -422,7 +461,7 @@ export function drawHelp(ctx, app) {
   text(ctx, 'HOW TO PLAY', VIEW_W / 2, 76, 48, '#ffd23e');
   panel(ctx, 190, 126, 900, 300);
   CONTROLS_TEXT.forEach((line, i) => {
-    text(ctx, line, VIEW_W / 2, 176 + i * 52, 25, '#ffffff', 'center', i === 3 ? 'bold' : 'normal');
+    text(ctx, line, VIEW_W / 2, 166 + i * 44, 24, '#ffffff', 'center', i >= 4 ? 'bold' : 'normal');
   });
   text(ctx, 'THE 10 ITEMS — drive through a ? box, press E', VIEW_W / 2, 478, 27, '#ffd23e');
   ITEMS.forEach((item, i) => {
@@ -457,6 +496,8 @@ export function drawCupSelect(ctx, app) {
     button(app, ctx, x + 60, y + 308, w - 120, 56, `Start ${cup.name}`, () => app.startCup(cup.id),
       { primary: true, size: 24 });
   });
+  // The season journal under the cups: who owes you a result.
+  drawSeasonJournal(ctx, app.save.story, 150, 606, VIEW_W - 300);
   button(app, ctx, 46, VIEW_H - 108, 180, 54, '← Back', () => { app.screen = 'title'; });
 }
 
@@ -468,9 +509,10 @@ export function drawResults(ctx, app) {
   const title = race.mode === 'elimination'
     ? (player.position === 1 ? '🏆 LAST KART STANDING!' : `Eliminated — ${ordinal(player.position)} place`)
     : player.position === 1 ? '🏆 YOU WIN!' : `${ordinal(player.position)} place`;
-  text(ctx, title, VIEW_W / 2, 74, 56, player.position === 1 ? '#ffd23e' : '#ffffff');
-  text(ctx, `${race.track.name} · best lap ${formatTime(player.bestLap)} · ${player.driftsHeld} drift boosts · ${player.itemsUsed} items used`,
-    VIEW_W / 2, 126, 24, 'rgba(255,255,255,0.9)');
+  text(ctx, title, VIEW_W / 2, 62, 54, player.position === 1 ? '#ffd23e' : '#ffffff');
+  // The morning headline: what the rivalry made of this race, and the
+  // marked rival's verdict on it.
+  drawStoryCard(ctx, race.story, race, VIEW_W / 2 - 350, 104, 700);
 
   // Pit-wall report card, left column: grade, purple sectors, drift
   // accounting and the one coaching tip for the next race.
@@ -516,19 +558,29 @@ export function drawResults(ctx, app) {
 
   if (app.newAchievements?.length) {
     text(ctx, `★ Achievement unlocked: ${app.newAchievements.map((a) => a.name).join(' · ')}`,
-      VIEW_W / 2 - 150, 612, 24, '#7ee787');
+      VIEW_W / 2, 606, 23, '#7ee787');
   }
+  // Tyre strategy verdict, under the report card.
+  const pitRows = pitReportLines(race.pitcrew, race);
+  const pitLine = pitRows.length
+    ? `🔧 ${pitRows[0][1]} · ${pitRows[1][1]}`
+    : '';
+  text(ctx, pitLine, 22, 640, 16.5, 'rgba(255,255,255,0.85)', 'left', 'normal');
 
-  const bx = VIEW_W / 2 - 430;
+  const bx = VIEW_W / 2 - 450;
   if (app.championship && app.championship.round < 4) {
-    button(app, ctx, bx, 656, 400, 62, `▶  Next round (${app.championship.round + 1} of 4)`,
-      () => app.nextCupRound(), { primary: true, size: 25 });
+    button(app, ctx, bx, 656, 360, 62, `▶  Next round (${app.championship.round + 1} of 4)`,
+      () => app.nextCupRound(), { primary: true, size: 24 });
   } else if (app.championship) {
-    button(app, ctx, bx, 656, 400, 62, '🏆  Cup ceremony', () => app.finishCup(), { primary: true, size: 25 });
+    button(app, ctx, bx, 656, 360, 62, '🏆  Cup ceremony', () => app.finishCup(), { primary: true, size: 24 });
   } else {
-    button(app, ctx, bx, 656, 400, 62, '↻  Race again', () => app.startRace(race.track.id, race.mode), { primary: true, size: 25 });
+    button(app, ctx, bx, 656, 360, 62, '↻  Race again', () => app.startRace(race.track.id, race.mode), { primary: true, size: 24 });
   }
-  button(app, ctx, bx + 424, 656, 400, 62, '🏁  Track select', () => { app.screen = 'tracks'; }, { size: 25 });
+  const highlightCount = race.replay?.highlights.length ?? 0;
+  button(app, ctx, bx + 376, 656, 280, 62,
+    `📸  Photo mode${highlightCount ? ` (${highlightCount})` : ''}`,
+    () => app.openPhoto(), { size: 23 });
+  button(app, ctx, bx + 672, 656, 228, 62, '🏁  Tracks', () => { app.screen = 'tracks'; }, { size: 24 });
 }
 
 export function drawPause(ctx, app) {
@@ -539,4 +591,9 @@ export function drawPause(ctx, app) {
   button(app, ctx, bx, 330, 380, 60, '▶  Resume', () => { app.paused = false; }, { primary: true });
   button(app, ctx, bx, 408, 380, 60, '↻  Restart race', () => app.startRace(app.race.track.id, app.race.mode));
   button(app, ctx, bx, 486, 380, 60, '🏁  Quit to menu', () => { app.screen = 'title'; app.paused = false; });
+  // The reel so far, and the door into it.
+  if (app.race?.replay?.frames.length) {
+    drawHighlightList(ctx, app.race.replay, bx, 584, 380, 4);
+    button(app, ctx, bx + 400, 584, 240, 54, '📸  Photo mode', () => app.openPhoto(), { size: 22 });
+  }
 }

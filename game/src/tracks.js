@@ -117,7 +117,9 @@ export const TRACK_DEFS = [
   T('coral', 'Coral Coast GP', 'Sun, salt and a lighthouse hairpin',
     [[0, -620], [520, -560], [760, -240], [560, 60], [780, 340], [480, 640], [40, 560], [-300, 700], [-640, 420], [-520, 60], [-760, -260], [-420, -560]],
     { sky: '#7fd4e8', ground: '#f2dfae', groundAlt: '#ecd29a', road: '#4a4f5e', roadEdge: '#ffffff', kerbA: '#e8452c', kerbB: '#ffffff', accent: '#ff8c42', water: '#2ea8c8' },
-    [0.30, 0.44], 'Lighthouse Cut', { decor: 'palm', offroadName: 'sand', offroadGrip: 0.5 }),
+    // Coral Coast also runs an item row just past the line, so every
+    // lap begins with a fresh argument over the boxes.
+    [0.30, 0.44], 'Lighthouse Cut', { decor: 'palm', offroadName: 'sand', offroadGrip: 0.5, itemRows: [0.02, 0.14, 0.38, 0.62, 0.86] }),
   T('ember', 'Ember Caldera', 'Drift the rim of a sleeping volcano',
     [[0, -700], [460, -620], [700, -300], [420, -40], [660, 280], [380, 620], [-60, 500], [-420, 660], [-700, 300], [-460, -60], [-680, -420], [-360, -640]],
     { sky: '#3a2332', ground: '#4a3230', groundAlt: '#543a36', road: '#33313d', roadEdge: '#ffb347', kerbA: '#ff6b35', kerbB: '#2b2b33', accent: '#ffb347', water: '#ff5a1f' },

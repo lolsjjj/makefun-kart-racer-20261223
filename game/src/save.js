@@ -2,6 +2,11 @@
 // best laps per track, cup trophies, championship in progress, achievements
 // and lifetime stats. Stored in localStorage; every read is defensive so a
 // corrupt or absent save simply starts fresh (and node tests get defaults).
+// The season story (nemesis, head-to-head tallies, milestones) and the
+// chosen starting tyre compound live here too, so grudges and strategy
+// survive closing the tab. Author: lolsjjj.
+
+import { defaultStorySave, foldStoryIntoSave } from './story.js';
 
 const KEY = 'driftline-gp-save-v1';
 
@@ -27,8 +32,10 @@ export function defaultSave() {
     trophies: [],
     achievements: [],
     championship: null,
-    stats: { races: 0, wins: 0, podiums: 0, itemsUsed: 0, drifts: 0 },
+    stats: { races: 0, wins: 0, podiums: 0, itemsUsed: 0, drifts: 0, pitStops: 0, statementBoosts: 0, photosSaved: 0 },
     muted: false,
+    compound: 'medium',
+    story: defaultStorySave(),
   };
 }
 
@@ -37,7 +44,13 @@ export function loadSave(storage) {
     const raw = (storage ?? globalThis.localStorage)?.getItem(KEY);
     if (!raw) return defaultSave();
     const parsed = JSON.parse(raw);
-    return { ...defaultSave(), ...parsed, garage: { ...defaultSave().garage, ...parsed.garage } };
+    return {
+      ...defaultSave(),
+      ...parsed,
+      garage: { ...defaultSave().garage, ...parsed.garage },
+      stats: { ...defaultSave().stats, ...parsed.stats },
+      story: { ...defaultStorySave(), ...(parsed.story ?? {}) },
+    };
   } catch {
     return defaultSave();
   }
@@ -65,6 +78,12 @@ export function recordRace(save, race, extra = {}) {
   save.stats.races += 1;
   save.stats.itemsUsed += player.itemsUsed;
   save.stats.drifts += player.driftsHeld;
+  save.stats.pitStops = (save.stats.pitStops ?? 0) + (player.tires?.stops ?? 0);
+  save.stats.statementBoosts = (save.stats.statementBoosts ?? 0)
+    + (race.story?.statementBoosts ?? 0);
+  // The rivalry outlives the race: nemesis, tallies and milestones fold
+  // into the persistent story save for the next grid.
+  if (race.story) save.story = foldStoryIntoSave(save.story, race.story, race);
   if (player.position === 1) { save.stats.wins += 1; unlock('first-win'); }
   if (player.position <= 3) save.stats.podiums += 1;
   if (player.driftsHeld >= 10) unlock('drift-master');

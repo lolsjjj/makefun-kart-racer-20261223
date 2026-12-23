@@ -12,6 +12,9 @@ import { aiInput, aiWantsItem, rubberBandScale } from './ai.js';
 import { createWeather, stepWeather, weatherGrip, weatherDrag } from './weather.js';
 import { createCommentary, observeRace } from './commentary.js';
 import { createTelemetry, stepTelemetry } from './telemetry.js';
+import { createStory, stepStory } from './story.js';
+import { createPitCrew, stepPitCrew, pitGripFactor, pitTopSpeedFactor } from './pitcrew.js';
+import { createReplay, stepReplay } from './photomode.js';
 
 export function seededRng(seed) {
   let s = seed >>> 0 || 1;
@@ -23,7 +26,7 @@ export function seededRng(seed) {
 
 export const POINTS_TABLE = [15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1];
 
-export function createRace({ trackId, mode = 'gp', seed = 1, garage, playerColor, playerName = 'You', rivalCount = 12 }) {
+export function createRace({ trackId, mode = 'gp', seed = 1, garage, playerColor, playerName = 'You', rivalCount = 12, storyContext = null, compound = 'medium' }) {
   const track = trackById(trackId);
   const rng = seededRng(seed);
   const stats = garageStats(garage ?? { tire: 'touring', engine: 'tourer', spoiler: 'fin' });
@@ -33,7 +36,8 @@ export function createRace({ trackId, mode = 'gp', seed = 1, garage, playerColor
     { id: 'player', name: playerName, isPlayer: true, color: playerColor?.color ?? '#e8452c', dark: playerColor?.dark ?? '#a82c1a', taste: null,
       // Autopilot personality, used when the AI drives the player kart
       // (verifier, screenshot staging); a human's input overrides it.
-      personality: { skill: 0.98, aggression: 0.6, driftLove: 0.85, itemTaste: null, shortcutLove: 0.55, lineWobble: 10 } },
+      personality: { skill: 0.98, aggression: 0.6, driftLove: 0.85, itemTaste: null, shortcutLove: 0.55, lineWobble: 10 },
+      aiSeed: rng() * 1000 },
     stats,
   );
   karts.push(player);
@@ -45,7 +49,7 @@ export function createRace({ trackId, mode = 'gp', seed = 1, garage, playerColor
       driftCharge: 0.9 + rival.driftLove * 0.3, driftStability: 1,
     };
     karts.push(makeKartState(
-      { id: rival.id, name: rival.name, isPlayer: false, color: rival.color, dark: rival.dark, taste: rival.itemTaste, personality: rival },
+      { id: rival.id, name: rival.name, isPlayer: false, color: rival.color, dark: rival.dark, taste: rival.itemTaste, personality: rival, aiSeed: rng() * 1000 },
       rivalStats,
     ));
   }
@@ -86,7 +90,7 @@ export function createRace({ trackId, mode = 'gp', seed = 1, garage, playerColor
   const mouth = track.samples[track.shortcut.from];
   boostPads.push({ x: mouth.x, y: mouth.y, angle: Math.atan2(mouth.ty, mouth.tx), index: track.shortcut.from, shortcut: true });
 
-  return {
+  const race = {
     track, mode, rng, karts, player, itemBoxes, boostPads,
     projectiles: [], hazards: [], events: [], messages: [],
     time: 0, countdown: 3.2, phase: 'countdown', // countdown | racing | finished
@@ -102,7 +106,15 @@ export function createRace({ trackId, mode = 'gp', seed = 1, garage, playerColor
     weather: createWeather(trackId, rng),
     commentary: createCommentary(),
     telemetry: createTelemetry(),
+    // Season story (rivalry heat, nemesis, headlines), tyre wear with a
+    // pit-lane timing game, and the replay recorder behind photo mode.
+    // Author: lolsjjj.
+    story: createStory({ ...(storyContext ?? {}), mode, trackId }),
+    replay: createReplay(),
+    pitcrew: null, // attached below, once the karts exist to wear tyres
   };
+  race.pitcrew = createPitCrew(race, compound);
+  return race;
 }
 
 function surfaceFor(race, kart) {
@@ -119,25 +131,25 @@ function surfaceFor(race, kart) {
   if (Math.abs(near.lateral) <= track.halfWidth) {
     kart.surface = 'road';
     return {
-      gripScale: weatherGrip(sky, 'road'),
+      gripScale: weatherGrip(sky, 'road') * pitGripFactor(kart),
       dragScale: weatherDrag(sky),
-      topSpeedScale: 1,
+      topSpeedScale: pitTopSpeedFactor(kart),
     };
   }
   if (scT >= 0) {
     kart.surface = 'shortcut';
     if (kart.isPlayer) race.playerShortcutTaken = true;
     return {
-      gripScale: 0.92 * weatherGrip(sky, 'shortcut'),
+      gripScale: 0.92 * weatherGrip(sky, 'shortcut') * pitGripFactor(kart),
       dragScale: 1.5 * weatherDrag(sky),
-      topSpeedScale: 0.9,
+      topSpeedScale: 0.9 * pitTopSpeedFactor(kart),
     };
   }
   kart.surface = 'offroad';
   return {
-    gripScale: (track.offroadGrip + 0.35) * weatherGrip(sky, 'offroad'),
+    gripScale: (track.offroadGrip + 0.35) * weatherGrip(sky, 'offroad') * pitGripFactor(kart),
     dragScale: 2.6 * weatherDrag(sky),
-    topSpeedScale: track.offroadGrip,
+    topSpeedScale: track.offroadGrip * pitTopSpeedFactor(kart),
   };
 }
 
@@ -333,7 +345,7 @@ export function stepRace(race, playerInput, dt) {
       input.throttle = Math.min(input.throttle, 0.55);
     } else if (kart.isPlayer && playerInput) {
       input = playerInput;
-      if (input.useItem && kart.item && kart.rouletteTime <= 0) {
+      if (input.useItem && kart.item && kart.rouletteTime <= 0 && !kart.tires?.stopped) {
         const msg = useItem(race, kart);
         if (msg) race.messages.push({ text: msg, time: race.time });
         if (!kart.item && kart.queuedItem) { kart.item = kart.queuedItem; kart.queuedItem = null; }
@@ -426,6 +438,12 @@ export function stepRace(race, playerInput, dt) {
   // and the booth calls whatever just happened.
   stepWeather(race.weather, race, dt, race.rng);
   stepTelemetry(race.telemetry, race, dt, SAMPLES, race.track.length);
+  // Tyres wear and pit stops resolve, the rivalry story reads the tick,
+  // and the replay recorder bookmarks it — all before the booth speaks,
+  // so statement passes and pit dives are called the moment they happen.
+  stepPitCrew(race.pitcrew, race, dt, playerInput);
+  stepStory(race.story, race, dt);
+  stepReplay(race.replay, race, dt);
   observeRace(race.commentary, race, dt);
 
   const playerDone = race.player.finished || race.player.eliminated;

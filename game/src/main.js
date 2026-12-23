@@ -17,6 +17,12 @@ import {
 } from './screens.js';
 import { stageShot } from './shots.js';
 import { weatherLabel } from './weather.js';
+import { COMPOUNDS, chooseCompound } from './pitcrew.js';
+import {
+  createPhotoState, stepPhoto, scrubPhoto, jumpToHighlight, cycleFilter,
+  cycleSpeed, frameAt, raceAtFrame, photoCamera, photoCaption,
+  drawPhotoOverlay, downloadPhoto, startDirector, stepDirector, stopDirector,
+} from './photomode.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -38,6 +44,23 @@ const app = {
   cameraZoom: null,
   cameraLift: 0,
   shotMode: false,
+  photo: null, // photo-mode state while time is frozen (photomode.js)
+  photoReturn: 'race', // screen to come back to when photo mode closes
+  openPhoto() {
+    if (!app.race?.replay?.frames.length) {
+      status.textContent = 'Photo mode needs a few seconds of racing first.';
+      return;
+    }
+    app.photoReturn = app.screen;
+    app.photo = createPhotoState(app.race.replay);
+    app.paused = false;
+    audio.click();
+  },
+  closePhoto() {
+    app.photo = null;
+    app.screen = app.photoReturn === 'results' || app.photoReturn === 'cupdone'
+      ? app.photoReturn : 'race';
+  },
   persist() { storeSave(app.save); },
   startCupFlow() { app.screen = 'cups'; },
   startCup(cupId) {
@@ -69,11 +92,18 @@ const app = {
   },
   startRace(trackId, mode) {
     const garage = app.save.garage;
+    app.photo = null;
     app.race = createRace({
       trackId, mode,
       seed: Math.floor(Math.random() * 1e9),
       garage,
       playerColor: PLAYER_COLORS[garage.color],
+      compound: app.save.compound ?? 'medium',
+      storyContext: {
+        cupId: app.championship?.cupId ?? null,
+        round: app.championship?.round ?? 0,
+        storySave: app.save.story,
+      },
     });
     if (mode === 'timetrial') {
       try {
@@ -127,7 +157,42 @@ canvas.addEventListener('pointerdown', () => {
   }
 });
 
+function handlePhotoKeys() {
+  const photo = app.photo;
+  const replay = app.race.replay;
+  if (input.wasPressed('f') || input.wasPressed('escape')) { app.closePhoto(); return; }
+  if (input.wasPressed('arrowleft') || input.wasPressed('a')) scrubPhoto(photo, replay, -5);
+  if (input.wasPressed('arrowright') || input.wasPressed('d')) scrubPhoto(photo, replay, 5);
+  if (input.wasPressed('arrowdown')) scrubPhoto(photo, replay, -30);
+  if (input.wasPressed('arrowup')) scrubPhoto(photo, replay, 30);
+  if (input.wasPressed(' ')) { stopDirector(photo); photo.playing = !photo.playing; }
+  if (input.wasPressed('r')) {
+    if (photo.director) stopDirector(photo);
+    else startDirector(photo, replay);
+  }
+  if (input.wasPressed('[')) jumpToHighlight(photo, replay, -1);
+  if (input.wasPressed(']')) jumpToHighlight(photo, replay, 1);
+  if (input.wasPressed('c')) cycleFilter(photo, 1);
+  if (input.wasPressed('v')) cycleSpeed(photo);
+  if (input.wasPressed(',')) photo.orbit -= 0.18;
+  if (input.wasPressed('.')) photo.orbit += 0.18;
+  if (input.wasPressed('=') || input.wasPressed('+')) photo.zoom = Math.min(1.9, photo.zoom + 0.12);
+  if (input.wasPressed('-') || input.wasPressed('_')) photo.zoom = Math.max(0.45, photo.zoom - 0.12);
+  if (input.wasPressed('g')) photo.follow = !photo.follow;
+  if (input.wasPressed('s')) {
+    // Shutter: save the framed moment as a PNG postcard.
+    photo.flash = 1;
+    if (downloadPhoto(canvas, photoCaption(photo, replay, app.race))) {
+      photo.savedCount += 1;
+      app.save.stats.photosSaved = (app.save.stats.photosSaved ?? 0) + 1;
+      app.persist();
+      status.textContent = 'Photo saved.';
+    }
+  }
+}
+
 function handleKeys() {
+  if (app.photo) { handlePhotoKeys(); return; }
   if (input.wasPressed('m')) {
     app.save.muted = !app.save.muted;
     audio.ensure();
@@ -136,6 +201,19 @@ function handleKeys() {
   }
   if (app.screen === 'race') {
     if (input.wasPressed('p') || input.wasPressed('escape')) app.paused = !app.paused;
+    if (input.wasPressed('f')) app.openPhoto();
+    // Tyre compound: 1 soft, 2 medium, 3 hard — fitted now on the grid,
+    // queued for the next pit stop once racing.
+    for (const compound of COMPOUNDS) {
+      if (input.wasPressed(compound.key) && app.race) {
+        chooseCompound(app.race.pitcrew, app.race, compound.id);
+        app.save.compound = compound.id;
+        app.persist();
+        audio.click();
+      }
+    }
+  } else if (app.screen === 'results' && input.wasPressed('f')) {
+    app.openPhoto();
   } else if (input.wasPressed('escape')) {
     app.screen = 'title';
   }
@@ -176,6 +254,20 @@ function raceEvents() {
         break;
       case 'eliminated':
         particles.burst(kart.x, kart.y, '#ff5a5a', 26, 260);
+        break;
+      case 'statement':
+        particles.confetti(kart.x, kart.y);
+        audio.boost();
+        break;
+      case 'pit-in':
+        if (kart.isPlayer) audio.click();
+        break;
+      case 'pit-out':
+        particles.burst(kart.x, kart.y, '#7ee787', 18, 200);
+        if (kart.isPlayer) audio.boost();
+        break;
+      case 'story':
+        if (kart.isPlayer) audio.pickup();
         break;
       case 'finish':
         if (kart.isPlayer) {
@@ -239,7 +331,18 @@ function frame(now) {
   const scaleY = canvas.height / VIEW_H;
   ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
-  if (app.screen === 'race' && app.race) {
+  if (app.photo && app.race) {
+    // Time is frozen: draw the recorded moment with the real renderer,
+    // then the viewfinder furniture over it. The live race waits.
+    audio.engineOff();
+    stepPhoto(app.photo, app.race.replay, dt);
+    stepDirector(app.photo, app.race.replay, dt);
+    const frame = frameAt(app.race.replay, app.photo.index);
+    const replayRace = raceAtFrame(app.race, frame);
+    drawRaceWorld(ctx, replayRace, photoCamera(app.photo, app.race.replay, app.race),
+      particles, app.time);
+    drawPhotoOverlay(ctx, app.photo, app.race.replay, app.race, VIEW_W, VIEW_H);
+  } else if (app.screen === 'race' && app.race) {
     const race = app.race;
     if (!app.paused && !app.shotMode) {
       accumulator += dt;

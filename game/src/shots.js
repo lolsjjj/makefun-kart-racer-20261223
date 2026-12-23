@@ -65,38 +65,54 @@ export function stageShot(name, app) {
     return;
   }
 
-  // Cover: race Coral Coast until the player is mid-pack, drifting with a
-  // charged boost near rivals and item boxes, then freeze that frame.
-  app.race = createRace({ trackId: 'coral', mode: 'gp', seed: 5, garage, playerColor: { color: '#2e6fe8', dark: '#1e4ea8' } });
+  // Cover: race Coral Coast across a few seeds until the player is in a
+  // front-pack fight with rivals, item boxes and the chequered line all
+  // in frame, then freeze that moment. Seeded races replay identically,
+  // so the chosen frame is the same every time the shot is staged.
   let best = null;
+  let bestRace = null;
   let bestScore = -Infinity;
-  for (let i = 0; i < 60 * 95; i++) {
-    stepRace(app.race, null, STEP);
-    const race = app.race;
+  for (const seed of [5, 11, 23, 37, 53, 71]) {
+    const candidate = createRace({ trackId: 'coral', mode: 'gp', seed, garage, playerColor: { color: '#2e6fe8', dark: '#1e4ea8' } });
+    for (let i = 0; i < 60 * 95; i++) {
+    stepRace(candidate, null, STEP);
+    const race = candidate;
     if (race.phase !== 'racing' || race.time < 14) continue;
+    // The cover never shows the player buried at the back of the field.
+    if (race.player.position > 7) continue;
     const player = race.player;
     const nearRivals = race.karts.filter((k) => k !== player &&
       Math.hypot(k.x - player.x, k.y - player.y) < 330).length;
     const nearBox = race.itemBoxes.some((b) => b.active &&
-      Math.hypot(b.x - player.x, b.y - player.y) < 420);
+      Math.hypot(b.x - player.x, b.y - player.y) < 340);
     // Tight window so the chequered line is actually in frame, not merely
     // somewhere on the same straight as the camera.
     const nearFinish = player.virtualIndex > SAMPLES * 0.94 || player.virtualIndex < SAMPLES * 0.045;
     let score = Math.min(nearRivals, 5) * 3 + (player.drifting ? 6 : 0) + player.driftTier * 3 +
-      (player.boostTime > 0 ? 5 : 0) + (nearBox ? 14 : 0) + (nearFinish ? 40 : 0) +
+      (player.boostTime > 0 ? 5 : 0) + (nearBox ? 34 : 0) + (nearFinish ? 40 : 0) +
+      (nearBox && nearFinish ? 70 : 0) +
       (player.item ? 3 : 0) +
       // The cover must show a fight near the front, never a lonely 11th:
       // reward the top six hard and tax every place behind it.
-      (player.position >= 2 && player.position <= 6 ? 10 : -(player.position - 6) * 5) +
+      (player.position >= 2 && player.position <= 6 ? 20 : -(player.position - 6) * 10) +
       (player.lap >= 2 ? 4 : 0) + Math.min(6, player.speed / 70) +
       (player.surface === 'road' ? 3 : -8);
     if (score > bestScore) {
       bestScore = score;
       best = snapshot(race);
+      bestRace = race;
     }
-    if (bestScore >= 42 && race.time > 34) break;
+    }
+    // A frame with boxes, flag and a top-six fight is the cover; stop.
+    if (bestScore >= 150) break;
   }
+  app.race = bestRace ?? createRace({ trackId: 'coral', mode: 'gp', seed: 5, garage, playerColor: { color: '#2e6fe8', dark: '#1e4ea8' } });
   if (best) restore(app.race, best);
+  // The item row beside the line respawns for the cover frame, so
+  // the boxes the brief asks for are actually in shot beside the flag.
+  for (const box of app.race.itemBoxes) {
+    if (box.index > SAMPLES * 0.9 || box.index < SAMPLES * 0.05) box.active = true;
+  }
   // Guarantee the cover reads complete: an item in the slot, a message up.
   if (!app.race.player.item && !app.race.player.pendingItem) app.race.player.item = 'seeker';
   app.race.player.rouletteTime = 0;
@@ -124,6 +140,19 @@ export function stageShot(name, app) {
     // pace delta so the still never shows an impossible number.
     app.race.telemetry.delta = null;
     app.race.telemetry.paceTable = null;
+  }
+  // Stage the season systems in frame too: a heated rivalry against the
+  // kart ahead and tyres honestly worn by all that drifting.
+  if (app.race.story) {
+    const rivalAhead = app.race.standings[Math.max(0, app.race.player.position - 2)];
+    if (rivalAhead && !rivalAhead.isPlayer) app.race.story.focusId = rivalAhead.id;
+    app.race.story.heat = Math.max(app.race.story.heat, 72);
+    app.race.story.passesFor = Math.max(app.race.story.passesFor, 2);
+    app.race.story.passesAgainst = Math.max(app.race.story.passesAgainst, 1);
+  }
+  if (app.race.player.tires) {
+    app.race.player.tires.compound = 'soft';
+    app.race.player.tires.wear = Math.max(app.race.player.tires.wear, 0.46);
   }
   app.screen = 'race';
   app.cameraZoom = 0.92;
