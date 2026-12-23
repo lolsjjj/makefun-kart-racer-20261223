@@ -9,6 +9,9 @@ import { RIVALS, garageStats } from './racers.js';
 import { drawItem, hitKart, useItem } from './items.js';
 import { makeKartState, stepKart, updateSlipstream } from './physics.js';
 import { aiInput, aiWantsItem, rubberBandScale } from './ai.js';
+import { createWeather, stepWeather, weatherGrip, weatherDrag } from './weather.js';
+import { createCommentary, observeRace } from './commentary.js';
+import { createTelemetry, stepTelemetry } from './telemetry.js';
 
 export function seededRng(seed) {
   let s = seed >>> 0 || 1;
@@ -92,6 +95,13 @@ export function createRace({ trackId, mode = 'gp', seed = 1, garage, playerColor
     ghost: [], ghostRecording: [], ghostIndex: 0,
     playerBestPosition: 13, playerWorstPosition: 1, playerShortcutTaken: false,
     finishOrder: [], standings: order,
+    // Living systems (Author: lolsjjj): the sky over this circuit, the
+    // broadcast booth calling the race, and the pit-wall telemetry that
+    // grades the drive afterwards. All seeded from the race rng, all
+    // stepped inside stepRace so headless and browser agree.
+    weather: createWeather(trackId, rng),
+    commentary: createCommentary(),
+    telemetry: createTelemetry(),
   };
 }
 
@@ -102,17 +112,33 @@ function surfaceFor(race, kart) {
   kart.lateral = near.lateral;
   const scT = shortcutProgress(track, kart.x, kart.y);
   kart.onShortcut = scT >= 0 && Math.abs(near.lateral) > track.halfWidth * 0.55;
+  // Weather seasons every surface: the road keeps most of its bite, the
+  // dirt and the shortcut suffer first, so a turning sky rewards the
+  // clean line without ever ruining a race (see weather.js).
+  const sky = race.weather;
   if (Math.abs(near.lateral) <= track.halfWidth) {
     kart.surface = 'road';
-    return { gripScale: 1, dragScale: 1, topSpeedScale: 1 };
+    return {
+      gripScale: weatherGrip(sky, 'road'),
+      dragScale: weatherDrag(sky),
+      topSpeedScale: 1,
+    };
   }
   if (scT >= 0) {
     kart.surface = 'shortcut';
     if (kart.isPlayer) race.playerShortcutTaken = true;
-    return { gripScale: 0.92, dragScale: 1.5, topSpeedScale: 0.9 };
+    return {
+      gripScale: 0.92 * weatherGrip(sky, 'shortcut'),
+      dragScale: 1.5 * weatherDrag(sky),
+      topSpeedScale: 0.9,
+    };
   }
   kart.surface = 'offroad';
-  return { gripScale: track.offroadGrip + 0.35, dragScale: 2.6, topSpeedScale: track.offroadGrip };
+  return {
+    gripScale: (track.offroadGrip + 0.35) * weatherGrip(sky, 'offroad'),
+    dragScale: 2.6 * weatherDrag(sky),
+    topSpeedScale: track.offroadGrip,
+  };
 }
 
 // Progress in sample units, unwrapped across laps. Checkpoints at the four
@@ -394,6 +420,13 @@ export function stepRace(race, playerInput, dt) {
       }
     }
   }
+
+  // Living systems step last, reading the settled state of this tick:
+  // the sky breathes and pushes, telemetry samples sectors/gaps/drifts,
+  // and the booth calls whatever just happened.
+  stepWeather(race.weather, race, dt, race.rng);
+  stepTelemetry(race.telemetry, race, dt, SAMPLES, race.track.length);
+  observeRace(race.commentary, race, dt);
 
   const playerDone = race.player.finished || race.player.eliminated;
   const allDone = race.karts.every((k) => k.finished || k.eliminated);

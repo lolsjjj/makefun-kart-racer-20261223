@@ -6,6 +6,7 @@
 
 import { SAMPLES } from './tracks.js';
 import { itemById } from './items.js';
+import { drawWeather } from './weather.js';
 
 export const VIEW_W = 1280;
 export const VIEW_H = 800;
@@ -574,6 +575,11 @@ export function drawRaceWorld(ctx, race, camera, particles, time) {
   for (const kart of sorted) drawKart(ctx, kart, time, camera.angle);
   particles.draw(ctx);
   ctx.restore();
+  // The sky goes over the world in screen space (rain streaks, snow,
+  // sand, leaves, embers, steam, motes plus the visibility vignette),
+  // but under the HUD the caller draws next, so no number is ever hidden
+  // behind weather. Author: lolsjjj.
+  drawWeather(ctx, race.weather, time, VIEW_W, VIEW_H);
 }
 
 export function itemLabel(id) {

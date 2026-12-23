@@ -10,6 +10,9 @@ import { PLAYER_COLORS, TIRES, ENGINES, SPOILERS, garageStats } from './racers.j
 import { ITEMS, itemById } from './items.js';
 import { ACHIEVEMENTS } from './save.js';
 import { CONTROLS_TEXT } from './input.js';
+import { weatherLabel, weatherForecast } from './weather.js';
+import { drawCommentary } from './commentary.js';
+import { drawTelemetryPanel, drawReportCard } from './telemetry.js';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
@@ -75,6 +78,13 @@ export function drawHud(ctx, app) {
   const modeName = { gp: 'GRAND PRIX', quick: 'QUICK RACE', timetrial: 'TIME TRIAL', elimination: 'ELIMINATION' }[race.mode] ?? 'RACE';
   text(ctx, `${race.track.name}  ·  ${modeName}`, VIEW_W / 2, 48, 25, '#ffffff');
 
+  // Weather badge under the banner: the sky's name and strength, so the
+  // driver always knows why the kart steers the way it does right now.
+  if (race.weather) {
+    panel(ctx, VIEW_W / 2 - 190, 82, 380, 40, 'rgba(14,16,30,0.72)');
+    text(ctx, weatherLabel(race.weather), VIEW_W / 2, 103, 20, '#bfe8ff');
+  }
+
   // Standings strip under the position panel.
   panel(ctx, 22, 150, 252, 30 + Math.min(8, race.karts.length) * 27);
   text(ctx, 'STANDINGS', 40, 170, 17, 'rgba(255,255,255,0.65)', 'left');
@@ -109,6 +119,10 @@ export function drawHud(ctx, app) {
   if (player.starTime > 0) text(ctx, `⭐ STAR ${player.starTime.toFixed(1)}s`, VIEW_W - 161, 152, 21, '#ffd23e');
   if (player.ghostTime > 0) text(ctx, `👻 ghost ${player.ghostTime.toFixed(1)}s`, VIEW_W - 161, 152, 20, '#e8f4ff');
   if (player.shrinkTime > 0) text(ctx, '🔔 shrunk!', VIEW_W - 161, 152, 21, '#ffb347');
+
+  // Pit-wall telemetry under the standings: sector chips with purple
+  // bests, live delta against your best lap, gaps and a speed trace.
+  drawTelemetryPanel(ctx, race.telemetry, race, 22, 412, 252);
 
   drawMinimap(ctx, app);
 
@@ -161,12 +175,20 @@ export function drawHud(ctx, app) {
     text(ctx, race.track.name, VIEW_W / 2, 210, 54, '#ffffff');
     text(ctx, race.track.tagline, VIEW_W / 2, 258, 26, 'rgba(255,255,255,0.85)', 'center', 'normal');
     text(ctx, `Shortcut hidden somewhere: “${race.track.shortcutName}”`, VIEW_W / 2, 296, 22, '#ffd23e', 'center', 'normal');
+    // The forecast, read before the lights: mood, grip cost, advice.
+    weatherForecast(race.weather).forEach((line, i) => {
+      text(ctx, line, VIEW_W / 2, 332 + i * 27, 20, '#bfe8ff', 'center', 'normal');
+    });
     text(ctx, n > 0 ? String(n) : 'GO!', VIEW_W / 2 - 340, 430, 130, n > 0 ? '#ffffff' : '#7ee787');
     text(ctx, '↑ accelerate · Shift drift · E item', VIEW_W / 2, 540, 25, 'rgba(255,255,255,0.9)');
   }
   if (race.time < 1.1 && race.phase === 'racing') {
     text(ctx, 'GO!', VIEW_W / 2, 430, 130, '#7ee787');
   }
+
+  // Broadcast ticker, bottom centre: the booth calls overtakes, hits,
+  // final laps and weather shifts as they happen.
+  drawCommentary(ctx, race.commentary, race.time, VIEW_W, VIEW_H);
 }
 
 function drawMinimap(ctx, app) {
@@ -449,6 +471,10 @@ export function drawResults(ctx, app) {
   text(ctx, title, VIEW_W / 2, 74, 56, player.position === 1 ? '#ffd23e' : '#ffffff');
   text(ctx, `${race.track.name} · best lap ${formatTime(player.bestLap)} · ${player.driftsHeld} drift boosts · ${player.itemsUsed} items used`,
     VIEW_W / 2, 126, 24, 'rgba(255,255,255,0.9)');
+
+  // Pit-wall report card, left column: grade, purple sectors, drift
+  // accounting and the one coaching tip for the next race.
+  drawReportCard(ctx, race.telemetry, race, 22, 152, 292);
 
   // Podium steps with the top three karts.
   const podium = race.standings.slice(0, 3);

@@ -79,17 +79,22 @@ export function stageShot(name, app) {
       Math.hypot(k.x - player.x, k.y - player.y) < 330).length;
     const nearBox = race.itemBoxes.some((b) => b.active &&
       Math.hypot(b.x - player.x, b.y - player.y) < 420);
-    const nearFinish = player.virtualIndex > SAMPLES * 0.86 || player.virtualIndex < SAMPLES * 0.1;
+    // Tight window so the chequered line is actually in frame, not merely
+    // somewhere on the same straight as the camera.
+    const nearFinish = player.virtualIndex > SAMPLES * 0.94 || player.virtualIndex < SAMPLES * 0.045;
     let score = Math.min(nearRivals, 5) * 3 + (player.drifting ? 6 : 0) + player.driftTier * 3 +
-      (player.boostTime > 0 ? 5 : 0) + (nearBox ? 3 : 0) + (nearFinish ? 9 : 0) +
-      (player.item ? 3 : 0) + (player.position >= 2 && player.position <= 6 ? 2 : 0) +
+      (player.boostTime > 0 ? 5 : 0) + (nearBox ? 14 : 0) + (nearFinish ? 40 : 0) +
+      (player.item ? 3 : 0) +
+      // The cover must show a fight near the front, never a lonely 11th:
+      // reward the top six hard and tax every place behind it.
+      (player.position >= 2 && player.position <= 6 ? 10 : -(player.position - 6) * 5) +
       (player.lap >= 2 ? 4 : 0) + Math.min(6, player.speed / 70) +
       (player.surface === 'road' ? 3 : -8);
     if (score > bestScore) {
       bestScore = score;
       best = snapshot(race);
     }
-    if (bestScore >= 34 && race.time > 34) break;
+    if (bestScore >= 42 && race.time > 34) break;
   }
   if (best) restore(app.race, best);
   // Guarantee the cover reads complete: an item in the slot, a message up.
@@ -97,6 +102,28 @@ export function stageShot(name, app) {
   app.race.player.rouletteTime = 0;
   if (!app.race.messages.length) {
     app.race.messages.push({ text: 'Mochi fires a Turbo Pepper!', time: app.race.time });
+  }
+  // The cover must also show the living systems in frame: a booth call on
+  // the ticker and the weather badge naming the sky. If the simulated
+  // race left the ticker empty, stage one honest line about this moment.
+  if (app.race.commentary
+      && (!app.race.commentary.current
+        || app.race.commentary.current.until <= app.race.time
+        || app.race.commentary.current.born > app.race.time)) {
+    app.race.commentary.current = {
+      text: `You hunt ${app.race.standings[Math.max(0, app.race.player.position - 2)]?.name ?? 'the leader'} through the pack!`,
+      priority: 3, born: app.race.time - 0.4, until: app.race.time + 3, category: 'duel',
+    };
+  }
+  if (app.race.weather) {
+    // Let the sky press at a readable strength in the still frame.
+    app.race.weather.intensity = Math.max(app.race.weather.intensity, 0.65);
+  }
+  if (app.race.telemetry) {
+    // The snapshot rewinds the clock but not telemetry; drop the stale
+    // pace delta so the still never shows an impossible number.
+    app.race.telemetry.delta = null;
+    app.race.telemetry.paceTable = null;
   }
   app.screen = 'race';
   app.cameraZoom = 0.92;

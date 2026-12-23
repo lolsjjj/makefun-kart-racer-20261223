@@ -16,6 +16,7 @@ import {
   drawResults, drawPause, drawHud,
 } from './screens.js';
 import { stageShot } from './shots.js';
+import { weatherLabel } from './weather.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -86,7 +87,9 @@ const app = {
     app.cameraLift = 0;
     app.raceFlags = { slipstream: false, sniper: false, recorded: false };
     particles.list = [];
-    status.textContent = `Racing ${trackById(trackId).name}`;
+    // Screen-reader status names the circuit and the sky over it, the
+    // same weather badge sighted players read in the HUD.
+    status.textContent = `Racing ${trackById(trackId).name}. Weather: ${weatherLabel(app.race.weather)}.`;
     audio.ensure();
     audio.startMusic();
   },
