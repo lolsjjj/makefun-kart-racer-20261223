@@ -50,13 +50,33 @@ with a name and a boost pad at its mouth — faster only if you drift it cleanly
   trace, and a post-race report card that grades the drive S–D, sums your
   purple-sector lap, accounts every drift and offroad trip, and names the
   one thing to fix next race.
+- **Season story**: the 12 rivals remember you. Close battles, passes and
+  item hits feed a rivalry heat meter in the HUD; the hottest rival becomes
+  your marked nemesis across races (saved between visits), passing them
+  while the feud boils pays a statement boost, each cup is told in four
+  chapters with pre-race paddock talk on the countdown screen, and the
+  podium prints the morning headline plus your nemesis's verdict. A season
+  journal on the cup screen keeps the head-to-head ledger.
+- **Tyres & pit strategy**: three compounds (soft bites and fades, hard
+  lasts, medium splits it — keys 1/2/3), wear that grows with every drift
+  you hold, grip and top speed that sag as the rubber goes, a pit-wall
+  advisor calling the stop, and a pit box by the start line where the stop
+  is a timing game: four wheel nuts, press E with the needle in the green.
+  Rivals run their own strategies, and marshals rescue beached karts.
+- **Replay & photo mode**: every race is recorded at 10 Hz with highlights
+  bookmarked (statement passes, pink drifts, slipstream pounces, shortcut
+  dives, the win). Press F any time to freeze time: scrub the reel, jump
+  between highlights, orbit and zoom, cycle four film filters, run the
+  auto-director's cut (R), and save the frame as a PNG postcard (S).
 
 ## Controls
 
 - ↑ / W accelerate · ↓ / S brake & reverse · ← → / A D steer
 - Shift / Space — hold through a corner to drift, release to boost
-- E / Enter / click — use item · P pause · M mute · Esc menu
-- Mouse/touch pedals along the bottom edge work too.
+- E / Enter / click — use item (in the pit box, E works the wheel nuts)
+- 1/2/3 — tyre compound (soft/medium/hard), on the grid or queued for a stop
+- F — photo mode (←/→ scrub, Space play, R director cut, C filter, S save PNG)
+- P pause · M mute · Esc menu · mouse/touch pedals along the bottom edge
 
 ## Run it
 
@@ -81,6 +101,9 @@ checkpoints, modes, championship), `render.js` (track and karts),
 `screens.js` (HUD, menus, podium), `audio.js`, `input.js`, `save.js`,
 `shots.js`, `main.js`, plus the living systems: `weather.js` (skies that
 change grip, wind and visibility), `commentary.js` (the broadcast booth),
-`telemetry.js` (sectors, delta, gaps, report card).
+`telemetry.js` (sectors, delta, gaps, report card), `story.js` (rivalry
+heat, nemesis, cup chapters, headlines), `pitcrew.js` (compounds, tyre
+wear, pit-stop timing game, marshal rescue), `photomode.js` (replay
+recorder, highlight reel, photo mode).
 
 Author: lolsjjj. MIT licensed.

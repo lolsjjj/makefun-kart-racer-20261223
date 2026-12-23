@@ -1,19 +1,21 @@
 // DRIFTLINE GP — entry program for the make.fun kart racer bounty.
 // Author: lolsjjj.
 //
-// The game itself is the game/ folder beside this file: plain static files a
-// desktop browser loads offline (game/index.html plus its ES modules, no
-// library, no network request). This program hands it in — it copies game/
-// and screenshots/ into the output directory and writes dossier.json there
-// with buildDossier from the vendored make.fun library, so the judge reads
-// the four screenshots and an outline of the source.
+// Everything playable sits in game/ next to this file: one HTML page
+// plus plain ES modules, offline in a desktop browser, nothing fetched.
+// This program only delivers it — copy game/ and screenshots/ into the
+// output directory, then write dossier.json with buildDossier from the
+// vendored make.fun library so the judge gets the four screenshots and
+// a source outline in one package.
 //
-// DRIFTLINE GP in one line: hold every drift to charge the boost that steals
-// first place — 8 tracks, 12 rivals, 10 items, 3 modes, 2 cups, living
-// weather over every circuit, a broadcast booth calling the race, and
-// pit-wall telemetry grading every drive. The cover screenshot catches all
-// of it in one frame: finish line, item boxes, rivals, weather badge,
-// sector telemetry and the booth ticker under a full HUD.
+// The entry in one breath: hold every drift to charge the boost that
+// steals first place, across 8 tracks, 12 rivals, 10 items, 3 modes
+// and 2 cups — with living weather, a broadcast booth, pit-wall
+// telemetry, a season-long rivalry story (marked nemesis, statement
+// boosts, podium headlines), tyre compounds and a pit-stop timing
+// game, and a highlight replay with photo mode. The cover frame shows
+// the lot at once: chequered line, item boxes, rivals, weather badge,
+// purple sectors, rivalry ribbon, tyre panel, booth ticker, full HUD.
 //
 // Local run (Node 22, standard library only):
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
@@ -34,8 +36,8 @@ if (existsSync(join(here, 'screenshots'))) {
   cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 }
 
-// The scorer's caps: four screenshots of at most 256 KiB each, a bounded
-// game/ tree, and 160 KiB of dossier text for the judge's outline.
+// Caps the scorer enforces: at most four screenshots of 256 KiB each, a
+// bounded game/ tree, and 160 KiB of dossier text for the outline.
 const caps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
